@@ -112,17 +112,20 @@ class Controller:
                 logger.debug(f"{self.wallet} task N{task_number} {task.task.name} already completed")
                 continue
             await self.complete_task_with_verify(project_id=project_id, task=task, task_number=task_number)
-            if await self.check_completed_project(project_id=project_id):
-                logger.success(f"{self.wallet} success complete project")
-                self.completed_projects += 1
-                random_sleep = random.randint(Settings().random_pause_between_projects_min, Settings().random_pause_between_projects_max)
-                logger.info(f"{self.wallet} will be sleep {random_sleep}s after success complete project")
-                await asyncio.sleep(random_sleep)
-                return True
-            else:
-                logger.warning(f"{self.wallet} not complete project")
-                return False
-        return True
+
+        if await self.check_completed_project(project_id=project_id):
+            logger.success(f"{self.wallet} success complete project")
+            self.completed_projects += 1
+            random_sleep = random.randint(Settings().random_pause_between_projects_min, Settings().random_pause_between_projects_max)
+            logger.info(f"{self.wallet} will be sleep {random_sleep}s after success complete project")
+            await asyncio.sleep(random_sleep)
+            return True
+        else:
+            logger.warning(f"{self.wallet} project not complete")
+            random_sleep = random.randint(Settings().random_pause_between_projects_min, Settings().random_pause_between_projects_max)
+            logger.info(f"{self.wallet} will be sleep {random_sleep}s after actions with project")
+            await asyncio.sleep(random_sleep)
+            return False
 
     async def complete_task_with_verify(
         self,
@@ -134,6 +137,7 @@ class Controller:
         for attempt in range(1, max_attempts + 1):
             ok = await self.complete_task(task=task, task_number=task_number)
 
+            await asyncio.sleep(7)
             if ok is False:
                 logger.warning(f"{self.wallet} task N{task_number} attempt {attempt}/{max_attempts} failed early")
                 return False
@@ -169,6 +173,9 @@ class Controller:
             logger.debug(f"{self.wallet} success get answer data: {payload}")
             if not await self.check_bridge_balance(activity='quest'):
                 return False
+            if "instructions" not in payload:
+                logger.warning(f"{self.wallet} instructions not in payload!")
+                return True
             await self.perle.send_instructions_payload(payload=payload)
             logger.success(
                 f"{self.wallet} success send transaction for quest: N{task_number} {task.task.name}. {task.task.points} points"
@@ -203,6 +210,7 @@ class Controller:
                 logger.debug(f"Upload links: {audio_url}")
                 await self.perle.put_bytes_to_signed_url(upload_url=audio_url["upload_url"], data=audio_bytes)
                 right_answer = {}
+                await asyncio.sleep(3)
                 payload = await self.perle.answer_quest(quest_id=task.id, answer={}, media_url=audio_url["destination_path"])
             else:
                 payload = await self.perle.answer_quest(quest_id=task.id, answer={answer_task_id: right_answer})
