@@ -40,13 +40,23 @@ random_pause_wallet_after_completion:
 random_pause_between_actions:
   min: 60
   max: 180
+# Random pause between between projects executions in seconds. Default = 10-20 minutes
+random_pause_between_projects:
+  min: 600
+  max: 1200
 
 # Random pause to start wallet in seconds
 random_pause_start_wallet:
   min: 0
   max: 60
 
+#Random count complete project for cycle 0-0 = all
+random_complete_project:
+  min: 3
+  max: 10 
 
+#Chance for wrong answer in %. 5 = 5%. We're not bots, right?
+wrong_chance_answer: 5
 # Referral codes. Example [VswZpb]
 invite_codes: []
 

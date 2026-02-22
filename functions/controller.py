@@ -27,6 +27,7 @@ class Controller:
         self.client = client
         self.wallet = wallet
         self.perle = Perle(client=client,wallet=wallet)
+        self.completed_projects = 0
 
 
     async def withdraw_all_balance(self):
@@ -68,6 +69,8 @@ class Controller:
         logger.info(f"{self.wallet} have points: {total_points}. Have rank: {rank}")
 
     async def complete_all_projects(self):
+        random_count_complete_projects = random.randint(Settings().random_complete_project_min, Settings().random_complete_project_max)
+        logger.info(f"{self.wallet} will be complete {random_count_complete_projects if random_count_complete_projects != 0 else 'ALL'} projects in this cycle")
         all_projects = await self.perle.get_all_projects()
         for project in all_projects.get("data"):
             project_id = project.get("id")
@@ -79,6 +82,9 @@ class Controller:
             else:
                 logger.debug(f"{self.wallet} project: {project.get('name')}. Don't eligible now or hidden")
             await asyncio.sleep(3)
+            if random_count_complete_projects != 0 and self.completed_projects >= random_count_complete_projects:
+                logger.success(f"{self.wallet} success complete {self.completed_projects} in this cycle")
+                return True
         return True
 
     async def complete_project(self, project_id: str):
@@ -108,6 +114,10 @@ class Controller:
             await self.complete_task_with_verify(project_id=project_id, task=task, task_number=task_number)
             if await self.check_completed_project(project_id=project_id):
                 logger.success(f"{self.wallet} success complete project")
+                self.completed_projects += 1
+                random_sleep = random.randint(Settings().random_pause_between_projects_min, Settings().random_pause_between_projects_max)
+                logger.info(f"{self.wallet} will be sleep {random_sleep}s after success complete project")
+                await asyncio.sleep(random_sleep)
                 return True
             else:
                 logger.warning(f"{self.wallet} not complete project")
@@ -170,7 +180,11 @@ class Controller:
         answer_task_id = task.task.answers.get("subtask", [])[0].get("id", "")
         client = OpenAI(api_key=Settings().openai_api_key, base_url="https://openrouter.ai/api/v1")
         service = AnswerService(answers_path=Path(ANSWERS_PATH), client=client, model=Settings().openai_model,tts_model=Settings().openai_tts_model, tts_output_dir=Path(FILES_DIR), voice=self.wallet.random_voice)
-        right_answer = await service.get_right_answer(task)
+        if task.task.answer_type == "single_choice" and random.random() < (Settings().wrong_chance_answer / 100.0):
+            logger.info(f"{self.wallet} chance for wrong answer trigger. Answer will be select randomly for quest")
+            right_answer = random.choice(task.task.answers.get("subtask", [])[0].get("answers",[]))
+        else:
+            right_answer = await service.get_right_answer(task)
         audio_task = False
         if isinstance(right_answer, (bytes, bytearray)):
             audio_task = True
