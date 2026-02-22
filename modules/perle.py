@@ -279,8 +279,15 @@ class Perle(Base):
             "page": "1",
             "take": "10",
             "skip": "0",
+            "is_completed": "true",
         }
         res = await self.browser.get(url=f"{self.api}projects", params=params)
+        return res.json()
+
+    @async_retry()
+    async def get_season_stats(self, season_slug: str = "season-1"):
+        params = {"season_slug": season_slug}
+        res = await self.browser.get(url=f"{self.api}users/stats", params=params)
         return res.json()
 
     @async_retry()

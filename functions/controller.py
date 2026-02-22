@@ -56,6 +56,8 @@ class Controller:
 
     async def main_action(self):
         await self.perle.initializate()
+        stats = await self.perle.get_season_stats()
+        logger.debug(stats)
         await self.complete_all_projects()
         await self.claim_badges()
         await self.update_points_rank()
@@ -72,6 +74,7 @@ class Controller:
         random_count_complete_projects = random.randint(Settings().random_complete_project_min, Settings().random_complete_project_max)
         logger.info(f"{self.wallet} will be complete {random_count_complete_projects if random_count_complete_projects != 0 else 'ALL'} projects in this cycle")
         all_projects = await self.perle.get_all_projects()
+        random.shuffle(all_projects.get("data"))
         for project in all_projects.get("data"):
             project_id = project.get("id")
             detail = await self.perle.get_detail_project_info(project_id=project_id)
@@ -152,7 +155,7 @@ class Controller:
                 return True
 
             if not fresh.is_correct:
-                logger.warning(f"{self.wallet} task N{task_number} answered WRONG, retrying ({attempt}/{max_attempts})")
+                logger.warning(f"{self.wallet} task N{task_number} answered WRONG or server did not update task, retrying ({attempt}/{max_attempts})")
                 task = fresh
                 continue
 
@@ -168,13 +171,13 @@ class Controller:
             return False
 
         await self.random_action_sleep()
-        if task.answer and task.can_not_answer_type == "on_chain_pending":
+        if task.can_not_answer_type == "on_chain_pending":
             payload = await self.perle.answer_sign(quest_id=task.id)
             logger.debug(f"{self.wallet} success get answer data: {payload}")
             if not await self.check_bridge_balance(activity='quest'):
                 return False
             if "instructions" not in payload:
-                logger.warning(f"{self.wallet} instructions not in payload!")
+                logger.success(f"{self.wallet} not instructions for claim quest. Quest completed successfull before!")
                 return True
             await self.perle.send_instructions_payload(payload=payload)
             logger.success(
@@ -246,7 +249,10 @@ class Controller:
 
 
     async def complete_social_task(self, task: Task):
-        if task.task.type == "follow_x" and self.wallet.twitter_token and self.wallet.twitter_status == "OK":
+        if task.task.type == "follow_x":
+            if not self.wallet.twitter_token or self.wallet.twitter_status != "OK":
+                logger.warning(f"{self.wallet} doesn't have twitter token or twitter status not OK")
+                return False
             twitter_client = TwitterClient(user=self.wallet)
             if not await twitter_client.initialize():
                 logger.warning(f"{self.wallet} can't initialize Twitter")
@@ -268,7 +274,10 @@ class Controller:
                 logger.warning(f"{self.wallet} twitter already connected and account doesn't match. Can't follow and complete quest")
                 return False
 
-        elif task.task.type == "join_discord" and self.wallet.discord_token and self.wallet.discord_status == "OK":
+        elif task.task.type == "join_discord":
+            if not self.wallet.discord_token or self.wallet.discord_status != "OK":
+                logger.warning(f"{self.wallet} doesn't have discord token or discord status not OK")
+                return False
             connect = await self.perle.connect_discord()
             if not connect:
                 resource_manager = ResourceManager()
