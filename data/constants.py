@@ -1,0 +1,2 @@
+PROJECT_NAME = "Perle Labs"
+PROJECT_SHORT_NAME = "perle"

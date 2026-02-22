@@ -1,0 +1,76 @@
+#Settings for the application
+
+# Whether to encrypt private keys
+private_key_encryption: true
+
+#Number of retrys
+retry: 3
+
+# Number of threads to use for processing wallets
+threads: 1
+
+# BY DEFAULT: [0,0] - all wallets
+# Example: [2, 6] will run wallets 2,3,4,5,6
+# [4,4] will run only wallet 4
+range_wallets_to_run: [0,0]
+
+# Whether to shuffle the list of wallets before processing
+shuffle_wallets: true
+
+# Working only if range_wallet_to_run = [0,0] 
+# BY DEFAULT: [] - all wallets 
+# Example: [1, 3, 8] - will run only 1, 3 and 8 wallets
+exact_wallets_to_run: []
+
+# Show wallet address in logs
+show_wallet_address_logs: false
+
+#Check for github updates
+check_git_updates: true
+
+# The log level for the application. Options: DEBUG, INFO, WARNING, ERROR
+log_level : INFO
+
+# Delay before running the new cicle of wallets after it has completed all actions (12 - 24 hrs default)
+random_pause_wallet_after_completion:
+  min: 43200
+  max: 86400
+
+# Random pause between actions in seconds
+random_pause_between_actions:
+  min: 60
+  max: 180
+
+# Random pause to start wallet in seconds
+random_pause_start_wallet:
+  min: 0
+  max: 60
+
+
+# Referral codes. Example [VswZpb]
+invite_codes: []
+
+#Use only settings invite codes. If true, only invite codes from the setting above will be applied. If False, random ref codes from both invite_codes and database will be applied.
+only_settings_invite_codes: false
+
+#Api key from https://dash.capmonster.cloud/
+capmonster_api_key: 
+
+#OPENAI API KEY from https://openrouter.ai/settings/routing
+#Model for text tasks can check here: https://openrouter.ai/models?fmt=cards&output_modalities=text. GPT 5 have 99% success rate
+#Model for text to speech can check here: https://openrouter.ai/models?fmt=cards&output_modalities=audio. GPT audio mini - cheapest
+ai_settings:
+  openai_api_key: 
+  model: gpt-5
+  tts_model: openai/gpt-audio-mini
+
+#Off/On relay bridge from evm to Solana
+relay_bridge: True
+#Network for bridge to solana. Available [ethereum, arbitrum, base, optimism, mode, bsc, soneium, lisk, unichain, arbitrum_nova, zksync] 
+network_for_bridge: ['base', 'arbitrum', 'optimism']
+#Bridge in USD from ETH to Solana from random available network
+deposit_amount:
+  min: 1.5
+  max: 2.0
+#Claim badges. 1 badge = 0.4$ in SOL. Wallet will be claim 2-5 badges
+claim_badges: True

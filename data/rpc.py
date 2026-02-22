@@ -1,0 +1,16 @@
+RPC_MAP = {
+    "ethereum": "https://eth.drpc.org/",
+    "base": "https://base.drpc.org",
+    "optimism": "https://optimism.drpc.org",
+    "arbitrum": "https://arbitrum.drpc.org/",
+    "soneium": "https://rpc.soneium.org",
+    "lisk": "https://rpc.api.lisk.com",
+    "polygon": "https://polygon.drpc.org",
+    "avalanche": "https://avalanche.drpc.org",
+    "bsc": "https://bsc.drpc.org/",
+    "unichain": "https://unichain.drpc.org",
+    "ink": "https://rpc-qnd.inkonchain.com",
+    "mode": "https://mainnet.mode.network",
+    "op_bnb": "https://opbnb-mainnet-rpc.bnbchain.org",
+    "solana": "https://api.mainnet-beta.solana.com",
+}
