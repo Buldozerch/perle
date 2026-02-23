@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime, timezone
 import random
 from time import time
 from utils.perle_utils import Task
@@ -75,6 +76,11 @@ class Controller:
         all_projects = await self.perle.get_all_projects()
         random.shuffle(all_projects.get("data"))
         for project in all_projects.get("data"):
+            incoming_date = datetime.fromisoformat(project.get("start_at"))
+            now = datetime.now(timezone.utc)
+            if incoming_date > now:
+                logger.debug(f"{self.wallet} found quest {project.get('name')}. Quest not started yet. Skip")
+                continue
             project_id = project.get("id")
             detail = await self.perle.get_detail_project_info(project_id=project_id)
             logger.debug(detail)
