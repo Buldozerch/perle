@@ -56,8 +56,7 @@ class Controller:
 
     async def main_action(self):
         await self.perle.initializate()
-        stats = await self.perle.get_season_stats()
-        logger.debug(stats)
+        # stats = await self.perle.get_season_stats()
         await self.complete_all_projects()
         await self.claim_badges()
         await self.update_points_rank()
