@@ -81,7 +81,7 @@
 1. Clone the repository:
 
    ```bash
-   git clone <your-repository-url>
+   git clone git@github.com:Grind-boys/perle.git
    cd perle
    ```
 
@@ -114,7 +114,7 @@
 1. Клонируйте репозиторий:
 
    ```bash
-   git clone <your-repository-url>
+   git clone git@github.com:Grind-boys/perle.git
    cd perle
    ```
 
