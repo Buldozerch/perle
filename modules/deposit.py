@@ -138,5 +138,9 @@ class Deposit:
             token = "ethereum"
         coingecko_url = f"https://api.coingecko.com/api/v3/simple/price?ids={token}&vs_currencies=usd"
         coingecko_request = await self.browser.get(url=coingecko_url)
-        coingecko_data = coingecko_request.json()
-        return coingecko_data[token]["usd"]
+        try:
+            coingecko_data = coingecko_request.json()
+            return coingecko_data[token]["usd"]
+        except Exception as e:
+            logger.error(f"{self.wallet} coingecko wrong. Return 1850$ for ETH")
+            return 1850
