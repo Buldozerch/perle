@@ -120,7 +120,6 @@ def _call_json_or_text(client: OpenAI, model: str, system: str, user: str) -> st
     try:
         resp = client.chat.completions.create(
             model=model,
-            temperature=0,
             response_format={"type": "json_object"},  # JSON mode
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
         )
@@ -128,7 +127,6 @@ def _call_json_or_text(client: OpenAI, model: str, system: str, user: str) -> st
     except Exception:
         resp = client.chat.completions.create(
             model=model,
-            temperature=0,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
         )
         return (resp.choices[0].message.content or "").strip()

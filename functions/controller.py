@@ -1,4 +1,5 @@
 import asyncio
+import httpx
 from datetime import datetime, timezone
 import random
 from time import time
@@ -196,7 +197,7 @@ class Controller:
             return await self.complete_social_task(task=task)
 
         answer_task_id = task.task.answers.get("subtask", [])[0].get("id", "")
-        client = OpenAI(api_key=Settings().openai_api_key, base_url="https://openrouter.ai/api/v1")
+        client = OpenAI(api_key=Settings().openai_api_key, base_url="https://openrouter.ai/api/v1", http_client = httpx.Client(proxy=self.wallet.proxy, timeout=60.0))
         service = AnswerService(answers_path=Path(ANSWERS_PATH), client=client, model=Settings().openai_model,tts_model=Settings().openai_tts_model, tts_output_dir=Path(FILES_DIR), voice=self.wallet.random_voice)
         if task.task.answer_type == "single_choice" and random.random() < (Settings().wrong_chance_answer / 100.0):
             logger.info(f"{self.wallet} chance for wrong answer trigger. Answer will be select randomly for quest")
