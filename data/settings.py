@@ -38,6 +38,7 @@ class Settings(Singleton):
         self.openai_api_key = json_data.get("ai_settings", {}).get("openai_api_key", "")
         self.openai_model = json_data.get("ai_settings", {}).get("model", "")
         self.openai_tts_model = json_data.get("ai_settings", {}).get("tts_model", "")
+        self.openai_proxy = json_data.get("ai_settings", {}).get("proxy", "")
         self.relay_bridge = json_data.get("relay_bridge", True)
         self.network_for_bridge = json_data.get("network_for_bridge", [])
         self.deposit_amount_min = json_data.get("deposit_amount", {}).get("min", 0)

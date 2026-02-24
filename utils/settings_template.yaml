@@ -73,6 +73,7 @@ ai_settings:
   openai_api_key: 
   model: gpt-5
   tts_model: openai/gpt-audio-mini
+  proxy: 
 
 #Off/On relay bridge from evm to Solana
 relay_bridge: True
