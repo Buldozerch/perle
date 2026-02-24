@@ -69,6 +69,7 @@ capmonster_api_key:
 #OPENAI API KEY from https://openrouter.ai/settings/routing
 #Model for text tasks can check here: https://openrouter.ai/models?fmt=cards&output_modalities=text. GPT 5 have 99% success rate
 #Model for text to speech can check here: https://openrouter.ai/models?fmt=cards&output_modalities=audio. GPT audio mini - cheapest
+#Proxy format: http://log:pass@ip:port
 ai_settings:
   openai_api_key: 
   model: gpt-5
