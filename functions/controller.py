@@ -82,6 +82,9 @@ class Controller:
                 logger.debug(f"{self.wallet} found quest {project.get('name')}. Quest not started yet. Skip")
                 continue
             project_id = project.get("id")
+            if project_id == "1ba3252c-7a81-451b-8bb4-687fbe8b1e84":
+                logger.debug(f"{self.wallet} found quest {project.get('name')}. Quest fixed now. Skip")
+                continue
             detail = await self.perle.get_detail_project_info(project_id=project_id)
             logger.debug(detail)
             if detail.get("is_eligible") and not detail.get("is_hidden"):
