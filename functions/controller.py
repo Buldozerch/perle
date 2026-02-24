@@ -21,6 +21,7 @@ from utils.db_api.models import Wallet
 from utils.db_api.wallet_api import mark_twitter_status, mark_discord_as_bad, update_points, update_rank
 from utils.resource_manager import ResourceManager
 from utils.twitter.twitter_client import TwitterClient
+from utils.retry import async_retry
 
 
 
@@ -83,7 +84,7 @@ class Controller:
                 logger.debug(f"{self.wallet} found quest {project.get('name')}. Quest not started yet. Skip")
                 continue
             project_id = project.get("id")
-            if project_id == "1ba3252c-7a81-451b-8bb4-687fbe8b1e84":
+            if project_id != "1ba3252c-7a81-451b-8bb4-687fbe8b1e84":
                 logger.debug(f"{self.wallet} found quest {project.get('name')}. Quest fixed now. Skip")
                 continue
             detail = await self.perle.get_detail_project_info(project_id=project_id)
@@ -202,12 +203,14 @@ class Controller:
         else:
             http_client = None
         client = OpenAI(api_key=Settings().openai_api_key, base_url="https://openrouter.ai/api/v1", http_client = http_client)
-        service = AnswerService(answers_path=Path(ANSWERS_PATH), client=client, model=Settings().openai_model,tts_model=Settings().openai_tts_model, tts_output_dir=Path(FILES_DIR), voice=self.wallet.random_voice)
+        service = AnswerService(answers_path=Path(ANSWERS_PATH), client=client, model=Settings().openai_model, picture_model=Settings().openai_picture_model, tts_model=Settings().openai_tts_model, tts_output_dir=Path(FILES_DIR), voice=self.wallet.random_voice)
         if task.task.answer_type == "single_choice" and random.random() < (Settings().wrong_chance_answer / 100.0):
             logger.info(f"{self.wallet} chance for wrong answer trigger. Answer will be select randomly for quest")
             right_answer = random.choice(task.task.answers.get("subtask", [])[0].get("answers",[]))
         else:
             right_answer = await service.get_right_answer(task)
+            print(right_answer)
+        # await asyncio.sleep(1000)
         audio_task = False
         if isinstance(right_answer, (bytes, bytearray)):
             audio_task = True
@@ -242,9 +245,10 @@ class Controller:
             )
             return True
 
+    @async_retry(retries=10, delay=10)
     async def check_bridge_balance(self, activity: Literal['quest', 'badge']):
         balance = await self.client.wallet.balance()
-        need_for_claim = 0.01 if activity == 'badge' else 0.001
+        need_for_claim = 0.01 if activity == 'badge' else 0.002
         if balance.Ether < need_for_claim:
             logger.warning(f"{self.wallet} sol balance too small for claim {activity}. Balance: {balance.Ether}")
             if not Settings().relay_bridge:
