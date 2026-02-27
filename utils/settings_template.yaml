@@ -75,7 +75,7 @@ ai_settings:
   openai_api_key: 
   model: gpt-5
   tts_model: openai/gpt-audio-mini
-  picture_model: google/gemini-2.5-flash
+  picture_model: qwen/qwen3.5-plus-02-15
   proxy: 
 
 #Off/On relay bridge from evm to Solana
