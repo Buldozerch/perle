@@ -45,6 +45,7 @@ class Settings(Singleton):
         self.deposit_amount_min = json_data.get("deposit_amount", {}).get("min", 0)
         self.deposit_amount_max = json_data.get("deposit_amount", {}).get("max", 0)
         self.claim_badges = json_data.get("claim_badges", True)
+        self.skip_pictures_tasks = json_data.get("skip_pictures_tasks", False)
 
 
 # Configure the logger based on the settings

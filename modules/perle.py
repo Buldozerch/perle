@@ -20,10 +20,8 @@ from libs.base_sol import Base
 from libs.sol_async_py.client import Client
 from utils.db_api.models import Wallet
 from utils.db_api.wallet_api import get_random_invite_code, update_ref_code, update_session_token
-from utils.perle_utils import BaseSolver
 from utils.retry import async_retry
 from utils.captcha.captcha_handler import CloudflareHandler
-from utils.resource_manager import ResourceManager
 
 
 class Perle(Base):
@@ -32,7 +30,6 @@ class Perle(Base):
         self.client = client
         self.wallet = wallet
         self.browser = Browser(wallet=wallet)
-        self.task_solver = BaseSolver()
 
         self.api = "https://api-service.perle.xyz/api/v1/"
         self.account_info = {}

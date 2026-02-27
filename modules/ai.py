@@ -1,6 +1,5 @@
 from __future__ import annotations
 import requests
-from typing import Union
 from PIL import Image
 import io
 import wave
@@ -13,15 +12,13 @@ import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional, List
+from typing import Any, Dict, Optional
 
 from loguru import logger
 from openai import OpenAI
 
 from utils.perle_utils import Task
-import hashlib
 import subprocess
-from datetime import datetime
 
 AnswersDB = Dict[str, Dict[str, str]]  # {project_id: {subtask_id: answer}}
 
@@ -484,97 +481,61 @@ def extract_wrong_bbox(task: Task, subtask_id: str) -> Optional[dict]:
     return None
 
 
-def _expand_bbox(x, y, w, h, W, H, pad_px=None, pad_ratio=None):
-    x, y, w, h, W, H = map(int, [x, y, w, h, W, H])  # <-- важно
-
-    if pad_ratio is not None:
-        dx = int(round(w * float(pad_ratio)))
-        dy = int(round(h * float(pad_ratio)))
-    else:
-        p = int(pad_px or 0)
-        dx = dy = p
-
-    x2 = x + w
-    y2 = y + h
-
-    x = x - dx
-    y = y - dy
-    x2 = x2 + dx
-    y2 = y2 + dy
-
-    x = max(0, x)
-    y = max(0, y)
-    x2 = min(W, x2)
-    y2 = min(H, y2)
-
-    w = max(1, x2 - x)
-    h = max(1, y2 - y)
-    return x, y, w, h
-
-
 def solve_bounding_box_vision(client: OpenAI, model: str, task: Task, wrong=None) -> dict:
-    print("ai solver start")
     url = (task.task.content or "").strip()
     if not url:
         raise ValueError("No image url")
 
     img_bytes, mime = download_image_bytes(url)
     W, H = _img_size(img_bytes)
+    b64 = base64.b64encode(img_bytes).decode("utf-8")
 
-    b64 = base64.b64encode(img_bytes).decode("ascii")
+    # Используем реальный mime, а не захардкоженный jpeg
+    data_url = f"data:{mime};base64,{b64}"
 
     system = (
         "You are labeling an image with a bounding box.\n"
-        'Return ONLY JSON: {"x":<int>,"y":<int>,"w":<int>,"h":<int>}.\n'
-        "Coordinates are pixel integers in the original image coordinate space.\n"
-        "x,y = top-left corner. w,h = width,height.\n"
-        "The box must tightly cover the animal head (face + ears), not the whole body.\n"
-        f"Image size: width={W}, height={H}.\n"
+        'Return ONLY JSON: {"x":<float>,"y":<float>,"w":<float>,"h":<float>}.\n'
+        "All values are normalized floats in [0.0, 1.0] relative to image dimensions.\n"
+        "x,y = top-left corner (normalized). w,h = width,height (normalized).\n"
+        "The box must cover ONLY the animal's face and ears.\n"
+        "Bottom edge: stop at the chin/jaw — do NOT include neck, shoulders, or body.\n"
+        "Top edge: just above the top of the ears.\n"
+        "The box should be roughly square or slightly taller than wide.\n"
         "No explanation."
     )
     wrong_bbox = extract_wrong_bbox(task, get_subtask_id(task))
-    avoid = ""
     if wrong_bbox:
-        avoid = (
+        system += (
             f"\nKnown incorrect bbox (do NOT repeat): "
-            f"x={wrong_bbox['x']}, y={wrong_bbox['y']}, w={wrong_bbox['w']}, h={wrong_bbox['h']}.\n"
-            "Choose a different box focusing on the head."
+            f"x={wrong_bbox['x'] / W:.3f}, y={wrong_bbox['y'] / H:.3f}, "
+            f"w={wrong_bbox['w'] / W:.3f}, h={wrong_bbox['h'] / H:.3f}.\n"
         )
-    system = system + avoid
-    data_url = f"data:image/jpeg;base64,{b64}"
-    # user_content = [
-    #     {"type": "text", "text": "Find the animal's head bounding box."},
-    #     {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}", "detail": "high"}},
-    #     # {"type": "image_url", "image_url": {"url": data_url}},
-    # ]
-
-    user_content = [
-        {"type": "text", "text": "Find the animal's head bounding box."},
-        {"type": "image_url", "image_url": {"url": url, "detail": "high"}},  # прямой URL [web:593]
-    ]
 
     resp = client.chat.completions.create(
         model=model,
         response_format={"type": "json_object"},
         messages=[
             {"role": "system", "content": system},
-            {"role": "user", "content": user_content},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "Find the animal's head bounding box."},
+                    {"type": "image_url", "image_url": {"url": data_url, "detail": "high"}},
+                ],
+            },
         ],
     )
 
     raw = resp.choices[0].message.content or "{}"
     data = json.loads(raw)
-    print(data)
 
-    x, y, w, h = int(data["x"]), int(data["y"]), int(data["w"]), int(data["h"])
-
+    # Денормализуем в пиксели
+    x = int(data["x"] * W)
+    y = int(data["y"] * H)
+    w = int(data["w"] * W)
+    h = int(data["h"] * H)
     x, y, w, h = _clip_bbox(x, y, w, h, W, H)
-
-    # # вариант А: фиксированный запас
-    # x, y, w, h = _expand_bbox(x, y, w, h, W, H, pad_px=8)
-
-    # вариант Б: запас в процентах (масштабируется от размера головы)
-    x, y, w, h = _expand_bbox(x, y, w, h, W, H, pad_ratio=0.12)
 
     return {"x": x, "y": y, "w": w, "h": h}
 

@@ -88,3 +88,5 @@ deposit_amount:
   max: 2.0
 #Claim badges. 1 badge = 0.4$ in SOL. Wallet will be claim 2-5 badges
 claim_badges: True
+#Skip pictures tasks
+skip_pictures_tasks: False
