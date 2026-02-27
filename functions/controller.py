@@ -21,6 +21,7 @@ from utils.db_api.models import Wallet
 from utils.db_api.wallet_api import mark_twitter_status, mark_discord_as_bad, update_points, update_rank
 from utils.resource_manager import ResourceManager
 from utils.twitter.twitter_client import TwitterClient
+from utils.retry import async_retry
 
 
 
@@ -83,8 +84,8 @@ class Controller:
                 logger.debug(f"{self.wallet} found quest {project.get('name')}. Quest not started yet. Skip")
                 continue
             project_id = project.get("id")
-            if project_id == "1ba3252c-7a81-451b-8bb4-687fbe8b1e84":
-                logger.debug(f"{self.wallet} found quest {project.get('name')}. Quest fixed now. Skip")
+            if project_id == "1ba3252c-7a81-451b-8bb4-687fbe8b1e84" and Settings().skip_pictures_tasks:
+                logger.info(f"{self.wallet} found picture quest. Skip Pictures Tasks in settings: {Settings().skip_pictures_tasks}. Skip")
                 continue
             detail = await self.perle.get_detail_project_info(project_id=project_id)
             logger.debug(detail)
@@ -144,10 +145,23 @@ class Controller:
         project_id: str,
         task: Task,
         task_number: int,
-        max_attempts: int = 3,
+        max_attempts: int = 5,
     ) -> bool:
+        bbox_shrink_factor = 0.75  # множитель для h
+
         for attempt in range(1, max_attempts + 1):
-            ok = await self.complete_task(task=task, task_number=task_number)
+            # Если bounding_box и уже был провал — патчим ответ напрямую
+            patched_bbox = None
+            if task.task.type == "bounding_box" and not attempt % 2 and task.answer:
+                subtask_id = list(task.answer.keys())[0]
+                prev = task.answer[subtask_id]
+                if isinstance(prev, dict) and "h" in prev:
+                    new_h = max(10, int(prev["h"] * (bbox_shrink_factor - 0.12 * (attempt - 1))))
+                    patched_bbox = {**prev, "h": new_h}
+                    logger.info(f"{self.wallet} bbox shrink: h {prev['h']} -> {new_h}")
+
+            ok = await self.complete_task(task=task, task_number=task_number, override_answer=patched_bbox)
+
 
             await asyncio.sleep(7)
             if ok is False:
@@ -160,21 +174,23 @@ class Controller:
                 continue
 
             if fresh.can_not_answer_type == "completed" or fresh.is_correct or fresh.can_not_answer_type == "qa_pending":
-                logger.success(f"{self.wallet} task N{task_number} verified as correct/completed/qa_pending on attempt {attempt}")
+                logger.success(f"{self.wallet} task N{task_number} verified correct on attempt {attempt}")
                 return True
 
             if not fresh.is_correct:
-                logger.warning(f"{self.wallet} task N{task_number} answered WRONG or server did not update task, retrying ({attempt}/{max_attempts})")
+                logger.warning(
+                    f"{self.wallet} task N{task_number} WRONG on attempt {attempt}/{max_attempts}"
+                    + (f", will shrink h next" if task.task.type == "bounding_box" and attempt % 2 else "")
+                )
                 task = fresh
                 continue
 
-            logger.info(f"{self.wallet} task N{task_number} not finalized yet, retrying refresh/attempt")
             task = fresh
 
         logger.error(f"{self.wallet} task N{task_number} not verified after {max_attempts} attempts")
         return False
 
-    async def complete_task(self, task: Task, task_number: int):
+    async def complete_task(self, task: Task, task_number: int, override_answer=None):
         if task.task.answer_type != "single_choice" and task.task.answer_type != "dropdown":
             logger.warning(f"{self.wallet} unexpected task type: N{task_number} {task.task.answer_type}")
             return False
@@ -202,8 +218,10 @@ class Controller:
         else:
             http_client = None
         client = OpenAI(api_key=Settings().openai_api_key, base_url="https://openrouter.ai/api/v1", http_client = http_client)
-        service = AnswerService(answers_path=Path(ANSWERS_PATH), client=client, model=Settings().openai_model,tts_model=Settings().openai_tts_model, tts_output_dir=Path(FILES_DIR), voice=self.wallet.random_voice)
-        if task.task.answer_type == "single_choice" and random.random() < (Settings().wrong_chance_answer / 100.0):
+        service = AnswerService(answers_path=Path(ANSWERS_PATH), client=client, model=Settings().openai_model, picture_model=Settings().openai_picture_model, tts_model=Settings().openai_tts_model, tts_output_dir=Path(FILES_DIR), voice=self.wallet.random_voice)
+        if override_answer is not None:
+            right_answer = override_answer
+        elif task.task.answer_type == "single_choice" and random.random() < (Settings().wrong_chance_answer / 100.0):
             logger.info(f"{self.wallet} chance for wrong answer trigger. Answer will be select randomly for quest")
             right_answer = random.choice(task.task.answers.get("subtask", [])[0].get("answers",[]))
         else:
@@ -242,9 +260,10 @@ class Controller:
             )
             return True
 
+    @async_retry(retries=10, delay=10)
     async def check_bridge_balance(self, activity: Literal['quest', 'badge']):
         balance = await self.client.wallet.balance()
-        need_for_claim = 0.01 if activity == 'badge' else 0.001
+        need_for_claim = 0.01 if activity == 'badge' else 0.002
         if balance.Ether < need_for_claim:
             logger.warning(f"{self.wallet} sol balance too small for claim {activity}. Balance: {balance.Ether}")
             if not Settings().relay_bridge:

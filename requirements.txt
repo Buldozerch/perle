@@ -29,3 +29,4 @@ solana==0.36.2
 solders==0.23.0
 base58==2.1.1
 openai==2.21.0
+pillow==12.1.1

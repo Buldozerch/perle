@@ -69,11 +69,13 @@ capmonster_api_key:
 #OPENAI API KEY from https://openrouter.ai/settings/routing
 #Model for text tasks can check here: https://openrouter.ai/models?fmt=cards&output_modalities=text. GPT 5 have 99% success rate
 #Model for text to speech can check here: https://openrouter.ai/models?fmt=cards&output_modalities=audio. GPT audio mini - cheapest
+#Model for working with pictures check here: https://openrouter.ai/models?fmt=cards&input_modalities=image
 #Proxy format: http://log:pass@ip:port
 ai_settings:
   openai_api_key: 
   model: gpt-5
   tts_model: openai/gpt-audio-mini
+  picture_model: google/gemini-2.5-flash
   proxy: 
 
 #Off/On relay bridge from evm to Solana
@@ -86,3 +88,5 @@ deposit_amount:
   max: 2.0
 #Claim badges. 1 badge = 0.4$ in SOL. Wallet will be claim 2-5 badges
 claim_badges: True
+#Skip pictures tasks
+skip_pictures_tasks: False

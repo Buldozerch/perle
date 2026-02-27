@@ -1,5 +1,6 @@
 from __future__ import annotations
-from typing import Union
+import requests
+from PIL import Image
 import io
 import wave
 import base64
@@ -11,15 +12,13 @@ import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional, List
+from typing import Any, Dict, Optional
 
 from loguru import logger
 from openai import OpenAI
 
 from utils.perle_utils import Task
-import hashlib
 import subprocess
-from datetime import datetime
 
 AnswersDB = Dict[str, Dict[str, str]]  # {project_id: {subtask_id: answer}}
 
@@ -182,6 +181,14 @@ def _extract_tone_block(desc: str) -> str:
         if any(k in low for k in ["tone", "emotion", "emotional", "pace", "pacing", "emphasis", "natural", "shout", "yell", "theatr"]):
             lines.append(s)
     return "\n".join(lines[:12]).strip()
+
+
+def _clip_bbox(x: int, y: int, w: int, h: int, W: int, H: int) -> tuple[int, int, int, int]:
+    x = max(0, min(x, W - 1))
+    y = max(0, min(y, H - 1))
+    w = max(1, min(w, W - x))
+    h = max(1, min(h, H - y))
+    return x, y, w, h
 
 
 def build_tts_system_prompt(task: Task) -> str:
@@ -437,6 +444,102 @@ def solve_ambiguous_sentence(client: OpenAI, model: str, passage: str, wrong: Op
     return ans
 
 
+def _img_size(image_bytes: bytes) -> tuple[int, int]:
+    im = Image.open(io.BytesIO(image_bytes))
+    return im.size  # (W, H)
+
+
+def _guess_mime(resp: requests.Response, data: bytes) -> str:
+    ct = (resp.headers.get("content-type") or "").lower()
+    if "png" in ct:
+        return "image/png"
+    if "webp" in ct:
+        return "image/webp"
+    if "jpeg" in ct or "jpg" in ct:
+        return "image/jpeg"
+    # fallback по сигнатуре
+    if data.startswith(b"\x89PNG"):
+        return "image/png"
+    if data[:3] == b"\xff\xd8\xff":
+        return "image/jpeg"
+    return "image/jpeg"
+
+
+def download_image_bytes(url: str, timeout: int = 30) -> tuple[bytes, str]:
+    r = requests.get(url, timeout=timeout)
+    r.raise_for_status()
+    data = r.content
+    return data, _guess_mime(r, data)
+
+
+def extract_wrong_bbox(task: Task, subtask_id: str) -> Optional[dict]:
+    if task.is_correct is not False or not task.answer or not subtask_id:
+        return None
+    v = task.answer.get(subtask_id)
+    if isinstance(v, dict) and all(k in v for k in ("x", "y", "w", "h")):
+        return {"x": int(v["x"]), "y": int(v["y"]), "w": int(v["w"]), "h": int(v["h"])}
+    return None
+
+
+def solve_bounding_box_vision(client: OpenAI, model: str, task: Task, wrong=None) -> dict:
+    url = (task.task.content or "").strip()
+    if not url:
+        raise ValueError("No image url")
+
+    img_bytes, mime = download_image_bytes(url)
+    W, H = _img_size(img_bytes)
+    b64 = base64.b64encode(img_bytes).decode("utf-8")
+
+    # Используем реальный mime, а не захардкоженный jpeg
+    data_url = f"data:{mime};base64,{b64}"
+
+    system = (
+        "You are labeling an image with a bounding box.\n"
+        'Return ONLY JSON: {"x":<float>,"y":<float>,"w":<float>,"h":<float>}.\n'
+        "All values are normalized floats in [0.0, 1.0] relative to image dimensions.\n"
+        "x,y = top-left corner (normalized). w,h = width,height (normalized).\n"
+        "The box must cover ONLY the animal's face and ears.\n"
+        "Bottom edge: stop at the chin/jaw — do NOT include neck, shoulders, or body.\n"
+        "Top edge: just above the top of the ears.\n"
+        "The box should be roughly square or slightly taller than wide.\n"
+        "No explanation."
+    )
+    wrong_bbox = extract_wrong_bbox(task, get_subtask_id(task))
+    if wrong_bbox:
+        system += (
+            f"\nKnown incorrect bbox (do NOT repeat): "
+            f"x={wrong_bbox['x'] / W:.3f}, y={wrong_bbox['y'] / H:.3f}, "
+            f"w={wrong_bbox['w'] / W:.3f}, h={wrong_bbox['h'] / H:.3f}.\n"
+        )
+
+    resp = client.chat.completions.create(
+        model=model,
+        response_format={"type": "json_object"},
+        messages=[
+            {"role": "system", "content": system},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": "Find the animal's head bounding box."},
+                    {"type": "image_url", "image_url": {"url": data_url, "detail": "high"}},
+                ],
+            },
+        ],
+    )
+
+    raw = resp.choices[0].message.content or "{}"
+    data = json.loads(raw)
+
+    # Денормализуем в пиксели
+    x = int(data["x"] * W)
+    y = int(data["y"] * H)
+    w = int(data["w"] * W)
+    h = int(data["h"] * H)
+    x, y, w, h = _clip_bbox(x, y, w, h, W, H)
+
+    return {"x": x, "y": y, "w": w, "h": h}
+
+
 # -------------------------
 # Service (sync + async)
 # -------------------------
@@ -445,11 +548,12 @@ class AnswerService:
     answers_path: Path
     client: OpenAI  # для chat/completions (OpenRouter)
     model: str
+    picture_model: str
     tts_model: str
     tts_output_dir: Path
     voice: str
 
-    def get_right_answer_sync(self, task: Task) -> str | bytes:
+    def get_right_answer_sync(self, task: Task) -> str | bytes | dict:
         project_id = (task.project_id or "").strip()
         subtask_id = get_subtask_id(task)
         if not project_id or not subtask_id:
@@ -475,6 +579,14 @@ class AnswerService:
             except Exception as e:
                 logger.warning(f"TTS render failed: {e}")
                 return b""
+        elif task.task.type == "bounding_box":
+            try:
+                predict = solve_bounding_box_vision(client=self.client, task=task, model=self.picture_model)
+                return predict
+            except Exception as e:
+                logger.warning(f"LLM solve failed: {e}")
+                return b""
+
         try:
             if task.task.answer_type == "single_choice":
                 options = get_options(task) or []
@@ -502,6 +614,6 @@ class AnswerService:
         save_answers_atomic(self.answers_path, db)
         return predicted
 
-    async def get_right_answer(self, task: Task) -> str | bytes:
+    async def get_right_answer(self, task: Task) -> str | bytes | dict:
         # Offload blocking OpenAI SDK + file IO to a thread. [web:130]
         return await asyncio.to_thread(self.get_right_answer_sync, task)
