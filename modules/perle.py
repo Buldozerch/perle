@@ -1,4 +1,7 @@
 import hmac
+from curl_cffi import CurlMime
+from faker import Faker
+import random
 import hashlib
 from utils.discord.discord import DiscordInviter, DiscordOAuth
 from utils.twitter.twitter_client import TwitterClient, TwitterOauthData
@@ -57,6 +60,9 @@ class Perle(Base):
         newsletter_opt = data.get("newsletter_opt_in_season_1")
         if not newsletter_opt and newsletter_opt != False:
             await self._newsletter_opt()
+            make_changes = True
+        if not data.get("profile_image_url") and 50 > random.randint(1, 100):
+            await self._upload_avatar()
             make_changes = True
         if make_changes:
             await self.me()
@@ -458,3 +464,35 @@ class Perle(Base):
         data_b64 = ix.get("data", "") or ""
         data = base64.b64decode(data_b64)  # keep exact bytes
         return Instruction(program_id=program_id, accounts=accounts, data=data)  # [web:26]
+
+    async def _upload_avatar(self):
+        faker = Faker()
+        image_bytes = await self.get_random_photo()
+
+        mp = CurlMime()
+        mp.addpart(
+            name="file",
+            content_type="image/jpeg",
+            filename=f"{faker.file_name(category='image', extension='')}.jpg",
+            data=image_bytes,
+        )
+
+        resp = await self.browser.post(url=f"{self.api}users/me/avatar", multipart=mp)
+        data = resp.json()
+        if data.get("success"):
+            logger.success(f"{self.wallet} success upload avatar to profile")
+            return True
+        logger.warning(f"{self.wallet} can't upload avatar to profile")
+        return False
+
+    @async_retry()
+    async def get_random_photo(self):
+        random_px = random.randint(256, 300)
+        url = f"https://picsum.photos/{random_px}"
+        headers = {
+            "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        }
+        resp = await self.browser.get(url=url, headers=headers, allow_redirects=False)
+        url = resp.headers.get("location")
+        picture_resp = await self.browser.get(url=url, headers=headers)
+        return picture_resp.content

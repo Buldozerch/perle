@@ -383,5 +383,3 @@ class Controller:
             else:
                 return False
         return True
-                     
-
