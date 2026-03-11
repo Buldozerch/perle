@@ -354,8 +354,14 @@ def render_tts_m4a_via_openrouter_stream(
 # -------------------------
 # Strategies
 # -------------------------
-def solve_single_choice(client: OpenAI, model: str, case_text: str, options: list[str], wrong: Optional[str]) -> str:
-    allowed = [o for o in options if o != wrong] if wrong else list(options)
+def solve_single_choice(client: OpenAI, model: str, case_text: str, options: list[str], wrong_answers: list[str] | None = None) -> str:
+    allowed = []
+    wrong_answers = [w.strip() for w in (wrong_answers or []) if w and w.strip()]
+
+    for o in options:
+        if not wrong_answers or o not in wrong_answers:
+            allowed.append(o)
+
     if not allowed:
         raise ValueError("No allowed options left")
 
@@ -366,8 +372,14 @@ def solve_single_choice(client: OpenAI, model: str, case_text: str, options: lis
         "No explanation."
     )
     user = "Case:\n" + case_text + "\n\nOptions:\n" + "\n".join(f"{i + 1}) {o}" for i, o in enumerate(allowed))
-    if wrong:
-        user += f"\n\nKnown incorrect option (do NOT choose it): {wrong}"
+
+    wrong_answers = [w.strip() for w in (wrong_answers or []) if w and w.strip()]
+    if wrong_answers:
+        rejected = "\n".join(f"{w}" for w in wrong_answers)
+        system += (
+            "\nThese answers were already submitted to the server and were confirmed WRONG.\n"
+            f"\n\nKnown incorrect sentence (do NOT choose it): {rejected}"
+        )
 
     raw = _call_json_or_text(client, model, system, user).strip()
 
@@ -387,30 +399,37 @@ def solve_single_choice(client: OpenAI, model: str, case_text: str, options: lis
     return allowed[idx - 1]
 
 
-def solve_purchased_product(client: OpenAI, model: str, email_text: str, wrong: Optional[str]) -> str:
+def solve_purchased_product(client: OpenAI, model: str, email_text: str, wrong_answers: list[str] | None = None) -> str:
     system = (
         "Task: Identify the single purchased product mentioned in the email.\n"
         "Hard rules:\n"
         '- Return ONLY JSON: {"answer":"..."}.\n'
         "- answer must be an EXACT substring copied from the email text.\n"
         "- answer must be non-empty.\n"
-        "- Only one product.\n" + (f"- Known incorrect answer: {wrong!r}. Do NOT return it.\n" if wrong else "") + "\nExamples:\n"
+        "- Only one product.\n" + "\nExamples:\n"
         "If email says 'vacuum cleaner', answer must be exactly 'vacuum cleaner'.\n"
         "If email says 'office chair', answer must be exactly 'office chair'.\n"
     )
     user = "Email:\n" + email_text
 
+    wrong_answers = [w.strip() for w in (wrong_answers or []) if w and w.strip()]
+    if wrong_answers:
+        rejected = "\n".join(f"{w}" for w in wrong_answers)
+        system += (
+            "\nThese answers were already submitted to the server and were confirmed WRONG.\n"
+            f"\n\nKnown incorrect sentence (do NOT choose it): {rejected}"
+        )
     ans = _parse_answer(_call_json_or_text(client, model, system, user))
     if not ans:
         raise ValueError("Empty answer returned (not allowed)")
     if ans not in email_text:
         raise ValueError(f"Answer is not a substring of email: {ans!r}")
-    if wrong and ans == wrong:
+    if wrong_answers and ans in wrong_answers:
         raise ValueError("Model repeated known-wrong answer")
     return ans
 
 
-def solve_ambiguous_sentence(client: OpenAI, model: str, passage: str, wrong: Optional[str]) -> str:
+def solve_ambiguous_sentence(client: OpenAI, model: str, passage: str, wrong_answers: list[str] | None = None) -> str:
     sentences = split_sentences(passage)
     if not sentences:
         raise ValueError("No sentences parsed")
@@ -423,8 +442,13 @@ def solve_ambiguous_sentence(client: OpenAI, model: str, passage: str, wrong: Op
         "No explanation."
     )
     user = "Sentences:\n" + "\n".join(f"{i + 1}) {s}" for i, s in enumerate(sentences))
-    if wrong:
-        user += f"\n\nKnown incorrect sentence (do NOT choose it): {wrong}"
+    wrong_answers = [w.strip() for w in (wrong_answers or []) if w and w.strip()]
+    if wrong_answers:
+        rejected = "\n".join(f"{w}" for w in wrong_answers)
+        system += (
+            "\nThese answers were already submitted to the server and were confirmed WRONG.\n"
+            f"\n\nKnown incorrect sentence (do NOT choose it): {rejected}"
+        )
 
     ans = _parse_answer(_call_json_or_text(client, model, system, user))
 
@@ -439,7 +463,7 @@ def solve_ambiguous_sentence(client: OpenAI, model: str, passage: str, wrong: Op
         else:
             raise ValueError(f"Answer is not an exact sentence from passage: {ans!r}")
 
-    if wrong and ans == wrong:
+    if wrong_answers and ans in wrong_answers:
         raise ValueError("Model repeated known-wrong answer")
     return ans
 
@@ -479,6 +503,53 @@ def extract_wrong_bbox(task: Task, subtask_id: str) -> Optional[dict]:
     if isinstance(v, dict) and all(k in v for k in ("x", "y", "w", "h")):
         return {"x": int(v["x"]), "y": int(v["y"]), "w": int(v["w"]), "h": int(v["h"])}
     return None
+
+
+def solve_documentation_error(
+    client: OpenAI,
+    model: str,
+    note_text: str,
+    wrong_answers: list[str] | None = None,
+) -> str:
+    system = (
+        "You will be given one clinical note.\n"
+        "The note contains exactly one clinically significant documentation error.\n"
+        "Return the exact text span from the note that contains the error.\n"
+        'Return ONLY JSON: {"answer":"..."}.\n'
+        "Copy the answer exactly from the note.\n"
+        "Do not explain.\n"
+        "Do not correct the text.\n"
+        "Do not paraphrase.\n"
+        "Return the minimum exact span that contains the error.\n"
+        "Do not return an empty answer.\n"
+        "Do not return a unit, punctuation mark, or a single isolated character.\n"
+    )
+
+    wrong_answers = [w.strip() for w in (wrong_answers or []) if w and w.strip()]
+    if wrong_answers:
+        rejected = "\n".join(f"{w}" for w in wrong_answers)
+        system += (
+            "\nThese answers were already submitted to the server and were confirmed WRONG.\n"
+            # f"\nKnown incorrect sentence (do NOT choose it): {rejected}"
+            "Do not return the same span.\n"
+            "Do not return a shorter, longer, or overlapping variant of any rejected span.\n"
+            f"Rejected answers: \n{rejected}"
+        )
+
+    user = f"Clinical note:\n{note_text}"
+    ans = _parse_answer(_call_json_or_text(client, model, system, user)).strip()
+    ans = ans.strip().strip('"').strip("'")
+
+    if not ans:
+        raise ValueError("Empty answer returned")
+    if len(ans) < 2:
+        raise ValueError(f"Answer too short: {ans!r}")
+    if ans.lower().startswith("i'm sorry") or ans.lower().startswith("i cannot"):
+        raise ValueError(f"Refusal returned: {ans!r}")
+    if ans not in note_text:
+        raise ValueError(f"Answer is not an exact substring of note: {ans!r}")
+
+    return ans
 
 
 def solve_bounding_box_vision(client: OpenAI, model: str, task: Task, wrong=None) -> dict:
@@ -553,7 +624,7 @@ class AnswerService:
     tts_output_dir: Path
     voice: str
 
-    def get_right_answer_sync(self, task: Task) -> str | bytes | dict:
+    def get_right_answer_sync(self, task: Task, wrong_answers: list[str] | None = None) -> str | bytes | dict:
         project_id = (task.project_id or "").strip()
         subtask_id = get_subtask_id(task)
         if not project_id or not subtask_id:
@@ -562,8 +633,7 @@ class AnswerService:
         db = load_answers(self.answers_path)
         cached = (db.get(project_id) or {}).get(subtask_id, "")
 
-        wrong = extract_wrong_answer(task, subtask_id)
-        if cached and (not wrong or cached != wrong):
+        if cached and (not wrong_answers or cached not in wrong_answers):
             return cached
 
         text = (task.task.content or "").strip()
@@ -588,19 +658,23 @@ class AnswerService:
                 return b""
 
         try:
+            name = (task.task.name or "").lower()
+            desc = (task.task.description or "").lower()
             if task.task.answer_type == "single_choice":
                 options = get_options(task) or []
                 if not options:
                     return ""
-                predicted = solve_single_choice(self.client, self.model, text, options, wrong)
+                predicted = solve_single_choice(self.client, self.model, text, options, wrong_answers)
 
             elif task.task.answer_type == "dropdown":
                 q = get_subtask_question(task)
                 # Роутинг dropdown задач
                 if q == "Ambiguous Sentence" or "Which Sentence Is Ambiguous" in (task.task.name or ""):
-                    predicted = solve_ambiguous_sentence(self.client, self.model, text, wrong)
+                    predicted = solve_ambiguous_sentence(self.client, self.model, text, wrong_answers)
+                elif q == "Documentation Error" or "identify the documentation error" in name or "clinical note" in desc:
+                    predicted = solve_documentation_error(self.client, self.model, text, wrong_answers)
                 else:
-                    predicted = solve_purchased_product(self.client, self.model, text, wrong)
+                    predicted = solve_purchased_product(self.client, self.model, text, wrong_answers)
 
             else:
                 logger.warning(f"Unsupported answer_type={task.task.answer_type!r}")
@@ -614,6 +688,6 @@ class AnswerService:
         save_answers_atomic(self.answers_path, db)
         return predicted
 
-    async def get_right_answer(self, task: Task) -> str | bytes | dict:
+    async def get_right_answer(self, task: Task, wrong_answers: list[str] | None = None) -> str | bytes | dict:
         # Offload blocking OpenAI SDK + file IO to a thread. [web:130]
-        return await asyncio.to_thread(self.get_right_answer_sync, task)
+        return await asyncio.to_thread(self.get_right_answer_sync, task, wrong_answers=wrong_answers)

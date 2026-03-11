@@ -6,7 +6,7 @@ from time import time
 from utils.perle_utils import Task
 from pathlib import Path
 from openai import OpenAI
-from modules.ai import AnswerService
+from modules.ai import AnswerService, get_subtask_id, extract_wrong_answer
 from data.settings import Settings
 from data.config import ANSWERS_PATH, FILES_DIR
 
@@ -149,6 +149,15 @@ class Controller:
     ) -> bool:
         bbox_shrink_factor = 0.75  # множитель для h
 
+        wrong_answers = []
+        subtask_id = get_subtask_id(task=task)
+        wrong = extract_wrong_answer(task=task, subtask_id=subtask_id)
+
+        if isinstance(wrong, str):
+            wrong = wrong.strip()
+            if wrong and wrong not in wrong_answers:
+                wrong_answers.append(wrong)
+
         for attempt in range(1, max_attempts + 1):
             # Если bounding_box и уже был провал — патчим ответ напрямую
             patched_bbox = None
@@ -160,7 +169,10 @@ class Controller:
                     patched_bbox = {**prev, "h": new_h}
                     logger.info(f"{self.wallet} bbox shrink: h {prev['h']} -> {new_h}")
 
-            ok = await self.complete_task(task=task, task_number=task_number, override_answer=patched_bbox)
+            if task.number_of_answers > 6:
+                logger.warning(f'{self.wallet} task N{task_number} have {task.number_of_answers} Wrong answers. Skip hard task')
+                return False
+            ok = await self.complete_task(task=task, task_number=task_number, override_answer=patched_bbox, wrong_answers=wrong_answers)
 
 
             await asyncio.sleep(7)
@@ -177,6 +189,12 @@ class Controller:
                 logger.success(f"{self.wallet} task N{task_number} verified correct on attempt {attempt}")
                 return True
 
+            wrong = extract_wrong_answer(task=fresh, subtask_id=subtask_id)
+
+            if isinstance(wrong, str):
+                wrong = wrong.strip()
+                if wrong and wrong not in wrong_answers:
+                    wrong_answers.append(wrong)
             if not fresh.is_correct:
                 logger.warning(
                     f"{self.wallet} task N{task_number} WRONG on attempt {attempt}/{max_attempts}"
@@ -190,7 +208,7 @@ class Controller:
         logger.error(f"{self.wallet} task N{task_number} not verified after {max_attempts} attempts")
         return False
 
-    async def complete_task(self, task: Task, task_number: int, override_answer=None):
+    async def complete_task(self, task: Task, task_number: int, override_answer=None, wrong_answers: list[str] | None = None):
         if task.task.answer_type != "single_choice" and task.task.answer_type != "dropdown":
             logger.warning(f"{self.wallet} unexpected task type: N{task_number} {task.task.answer_type}")
             return False
@@ -225,7 +243,7 @@ class Controller:
             logger.info(f"{self.wallet} chance for wrong answer trigger. Answer will be select randomly for quest")
             right_answer = random.choice(task.task.answers.get("subtask", [])[0].get("answers",[]))
         else:
-            right_answer = await service.get_right_answer(task)
+            right_answer = await service.get_right_answer(task, wrong_answers=wrong_answers)
         audio_task = False
         if isinstance(right_answer, (bytes, bytearray)):
             audio_task = True
