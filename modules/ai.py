@@ -378,7 +378,7 @@ def solve_single_choice(client: OpenAI, model: str, case_text: str, options: lis
         rejected = "\n".join(f"{w}" for w in wrong_answers)
         system += (
             "\nThese answers were already submitted to the server and were confirmed WRONG.\n"
-            f"\n\nKnown incorrect sentence (do NOT choose it): {rejected}"
+            f"\n\nKnown incorrect answers (do NOT choose it): {rejected}"
         )
 
     raw = _call_json_or_text(client, model, system, user).strip()
@@ -417,7 +417,7 @@ def solve_purchased_product(client: OpenAI, model: str, email_text: str, wrong_a
         rejected = "\n".join(f"{w}" for w in wrong_answers)
         system += (
             "\nThese answers were already submitted to the server and were confirmed WRONG.\n"
-            f"\n\nKnown incorrect sentence (do NOT choose it): {rejected}"
+            f"\n\nKnown incorrect answers (do NOT choose it): {rejected}"
         )
     ans = _parse_answer(_call_json_or_text(client, model, system, user))
     if not ans:
@@ -447,7 +447,7 @@ def solve_ambiguous_sentence(client: OpenAI, model: str, passage: str, wrong_ans
         rejected = "\n".join(f"{w}" for w in wrong_answers)
         system += (
             "\nThese answers were already submitted to the server and were confirmed WRONG.\n"
-            f"\n\nKnown incorrect sentence (do NOT choose it): {rejected}"
+            f"\n\nKnown incorrect answers (do NOT choose it): {rejected}"
         )
 
     ans = _parse_answer(_call_json_or_text(client, model, system, user))
