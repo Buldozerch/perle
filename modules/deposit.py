@@ -106,7 +106,7 @@ class Deposit:
     async def choose_deposit_client(self):
         network_values = [value for key, value in Networks.__dict__.items() if isinstance(value, Network)]
         random.shuffle(network_values)
-        eth_price = 100
+        eth_price = 2000
         for network in network_values:
             if network.name in Settings().network_for_bridge:
                 try:
