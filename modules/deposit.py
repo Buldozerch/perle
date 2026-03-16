@@ -1,14 +1,16 @@
-from data.settings import Settings
 import asyncio
-import time
-from libs.sol_async_py.client import Client as SolClient
-from web3.types import TxParams
 import random
+import time
+
+from loguru import logger
+from web3.types import TxParams
+
+from data.settings import Settings
 from libs.eth_async.client import Client
 from libs.eth_async.data.models import Network, Networks, TokenAmount
+from libs.sol_async_py.client import Client as SolClient
 from utils.browser import Browser
 from utils.db_api.models import Wallet
-from loguru import logger
 from utils.retry import async_retry
 
 
@@ -104,7 +106,7 @@ class Deposit:
     async def choose_deposit_client(self):
         network_values = [value for key, value in Networks.__dict__.items() if isinstance(value, Network)]
         random.shuffle(network_values)
-        eth_price = None
+        eth_price = 100
         for network in network_values:
             if network.name in Settings().network_for_bridge:
                 try:

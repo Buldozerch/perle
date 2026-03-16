@@ -1,24 +1,24 @@
 from __future__ import annotations
-import requests
-from PIL import Image
-import io
-import wave
-import base64
 
 import asyncio
+import base64
+import io
 import json
 import os
 import re
+import subprocess
 import tempfile
+import wave
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Optional
 
+import requests
 from loguru import logger
 from openai import OpenAI
+from PIL import Image
 
 from utils.perle_utils import Task
-import subprocess
 
 AnswersDB = Dict[str, Dict[str, str]]  # {project_id: {subtask_id: answer}}
 

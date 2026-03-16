@@ -1,30 +1,27 @@
+import base64
+import hashlib
 import hmac
-from curl_cffi import CurlMime
-from faker import Faker
 import random
-import hashlib
-from utils.discord.discord import DiscordInviter, DiscordOAuth
-from utils.twitter.twitter_client import TwitterClient, TwitterOauthData
-
-import base64
-from solana.rpc.types import TxOpts
-from solders.instruction import Instruction, AccountMeta
-from solders.pubkey import Pubkey
-from solders.transaction import VersionedTransaction
-import base64
-import hashlib
 from time import time
 from typing import Set, Union
 
+from curl_cffi import CurlMime
+from faker import Faker
 from loguru import logger
+from solana.rpc.types import TxOpts
+from solders.instruction import AccountMeta, Instruction
+from solders.pubkey import Pubkey
+from solders.transaction import VersionedTransaction
 
-from utils.browser import Browser
 from libs.base_sol import Base
 from libs.sol_async_py.client import Client
+from utils.browser import Browser
+from utils.captcha.captcha_handler import CloudflareHandler
 from utils.db_api.models import Wallet
 from utils.db_api.wallet_api import get_random_invite_code, update_ref_code, update_session_token
+from utils.discord.discord import DiscordInviter, DiscordOAuth
 from utils.retry import async_retry
-from utils.captcha.captcha_handler import CloudflareHandler
+from utils.twitter.twitter_client import TwitterClient, TwitterOauthData
 
 
 class Perle(Base):
@@ -276,16 +273,23 @@ class Perle(Base):
         return res.json()
 
     @async_retry()
-    async def get_all_projects(self):
+    async def get_all_projects(self, page: int = 1, already_data: dict | None = None) -> dict:
         params = {
             "order": "DESC",
-            "page": "1",
+            "page": page,
             "take": "10",
             "skip": "0",
             "is_completed": "true",
         }
         res = await self.browser.get(url=f"{self.api}projects", params=params)
-        return res.json()
+        data = res.json()
+        meta = data.get("meta")
+        if already_data:
+            already_data["data"].extend(data["data"])
+            data = already_data
+        if meta.get("has_next_page"):
+            return await self.get_all_projects(page=page + 1, already_data=data)
+        return data
 
     @async_retry()
     async def get_season_stats(self, season_slug: str = "season-1"):
