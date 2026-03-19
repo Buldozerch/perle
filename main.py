@@ -22,6 +22,7 @@ console = Console()
 PROJECT_ACTIONS = [
     "1. Start Activity",
     "2. Withdraw All Sol Balance",
+    "3. Check Airdrop Eligible",
     "Back",
 ]
 
@@ -89,6 +90,8 @@ async def choose_action():
         await activity(action=1)
     elif "2. Withdraw All Sol Balance" == action:
         await activity(action=2)
+    elif "3. Check Airdrop Eligible" == action:
+        await activity(action=3)
 
     elif action == "1. Reset files Folder":
         console.print("This action will delete the files folder and reset it.")

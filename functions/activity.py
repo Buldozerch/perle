@@ -118,6 +118,11 @@ async def activity(action: int):
             wallets,
             withdraw_all_sol_balance,
         )
+    if action == 3:
+        await execute(
+            wallets,
+            check_airdrop,
+        )
 
 
 async def start_main_action(wallet: Wallet):
@@ -146,6 +151,21 @@ async def withdraw_all_sol_balance(wallet: Wallet):
 
         stats = await controller.withdraw_all_balance()
         logger.success(stats)
+
+    except Exception as e:
+        logger.error(f"Core | Activity | {wallet} | {repr(e)}")
+        raise e
+
+
+async def check_airdrop(wallet: Wallet):
+    try:
+        await random_sleep_before_start(wallet=wallet)
+
+        controller = await get_controller(wallet=wallet)
+        if not controller:
+            return
+
+        await controller.check_airdrop()
 
     except Exception as e:
         logger.error(f"Core | Activity | {wallet} | {repr(e)}")

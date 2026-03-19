@@ -18,8 +18,9 @@ from libs.sol_async_py.client import Client
 from utils.browser import Browser
 from utils.captcha.captcha_handler import CloudflareHandler
 from utils.db_api.models import Wallet
-from utils.db_api.wallet_api import get_random_invite_code, update_ref_code, update_session_token
+from utils.db_api.wallet_api import get_random_invite_code, get_wallet_by_address, mark_eligible, update_ref_code, update_session_token
 from utils.discord.discord import DiscordInviter, DiscordOAuth
+from utils.resource_manager import ResourceManager
 from utils.retry import async_retry
 from utils.twitter.twitter_client import TwitterClient, TwitterOauthData
 
@@ -500,3 +501,97 @@ class Perle(Base):
         url = resp.headers.get("location")
         picture_resp = await self.browser.get(url=url, headers=headers)
         return picture_resp.content
+
+    async def _replace_proxy(self):
+        rm = ResourceManager()
+        await rm.mark_proxy_as_bad(self.wallet.id)
+        success = await rm.replace_proxy(self.wallet.id)
+        if not success:
+            logger.error(f"{self.wallet} failed to replace proxy")
+            return False
+        self.wallet = get_wallet_by_address(address=self.wallet.address)
+        self.browser = Browser(wallet=self.wallet)
+        return True
+
+    # AIRDROP CHECKER
+    async def airdrop_login(self):
+        try:
+            ip_token = await self.get_ip_token()
+        except Exception:
+            if not await self._replace_proxy():
+                return False
+            return await self.airdrop_login()
+        logger.debug(ip_token)
+        if await self.check_blocking(ip_token=ip_token):
+            logger.warning(f"{self.wallet} have block proxy. Try change")
+            if not await self._replace_proxy():
+                return False
+            return await self.airdrop_login()
+        message = await self.get_message()
+        logger.debug(message)
+        sig = self.client.account.sign_message(message=message.encode("utf-8"))
+        jwt = await self.get_jwt(signature=str(sig))
+        logger.debug(jwt)
+        info = await self.get_airdrop_account_info(jwt=jwt)
+        logger.debug(info)
+        eligible = await self.check_eligible(jwt=jwt)
+        logger.debug(eligible)
+        mark_eligible(id=self.wallet.id, eligible=eligible.get("eligible"))
+        if eligible.get("eligible"):
+            logger.success(f"{self.wallet} eligible for airdrop! For {eligible.get('total')} Perle\nPlease contact to dev")
+            return True
+        logger.warning(f"{self.wallet} don't eligible for airdrop :(")
+        return False
+
+    async def check_eligible(self, jwt: str):
+        headers = {
+            "clq-app-id": "perle",
+            "clq-jwt": jwt,
+            "referer": "https://register.perle.xyz/flow",
+        }
+        json_data = {
+            "solanaAddresses": [self.wallet.address],
+        }
+        resp = await self.browser.post(url="https://register.perle.xyz/api/eligibility", headers=headers, json=json_data)
+        return resp.json()
+
+    async def get_airdrop_account_info(self, jwt: str):
+        headers = {
+            "clq-app-id": "perle",
+            "clq-jwt": jwt,
+            "referer": "https://register.perle.xyz/flow",
+        }
+        resp = await self.browser.get(url="https://register.perle.xyz/api/account", headers=headers)
+        return resp.json()
+
+    async def get_jwt(self, signature: str):
+        json_data = {"address": self.wallet.address, "signature": signature}
+        resp = await self.browser.post(url="https://register.perle.xyz/api/account/login", json=json_data)
+        data = resp.json()
+        return data.get("jwtToken")
+
+    async def get_ip_token(self):
+        url = "https://ip-info-api.clique.tech/ip/token"
+        params = {
+            "appId": "perle",
+        }
+        resp = await self.browser.get(url=url, params=params)
+        data = resp.json()
+        self.browser.async_session.cookies.set("ip_token", data.get("ipInfoToken"), domain="register.perle.xyz", path="/")
+        return data.get("ipInfoToken")
+
+    async def check_blocking(self, ip_token: str):
+        url = "https://register.perle.xyz/api/blocking"
+        json_data = {"token": ip_token}
+        resp = await self.browser.post(url=url, json=json_data)
+        data = resp.json()
+        return data.get("blocked")
+
+    async def get_message(self):
+        params = {
+            "address": self.wallet.address,
+        }
+        url = "https://register.perle.xyz/api/message/tos"
+        resp = await self.browser.get(url=url, params=params)
+        data = resp.json()
+        return data.get("message")

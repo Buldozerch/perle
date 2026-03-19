@@ -28,6 +28,7 @@ class Wallet(Base):
     invite_code: Mapped[str] = mapped_column(default="")
     completed: Mapped[bool] = mapped_column(default=False)
     random_voice: Mapped[str] = mapped_column(default=None, nullable=True)
+    eligible: Mapped[bool] = mapped_column(default=None, nullable=True)
 
     def __repr__(self):
         if Settings().show_wallet_address_logs:

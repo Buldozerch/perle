@@ -1,5 +1,6 @@
-from data.config import WALLETS_DB
 import random
+
+from data.config import WALLETS_DB
 from data.settings import Settings
 from utils.db_api.db import DB
 from utils.db_api.models import Base, Wallet
@@ -62,6 +63,15 @@ def mark_discord_as_bad(id: int) -> bool:
     if not wallet:
         return False
     wallet.discord_status = "BAD"
+    db.commit()
+    return True
+
+
+def mark_eligible(id: int, eligible: bool) -> bool:
+    wallet = db.one(Wallet, Wallet.id == id)
+    if not wallet:
+        return False
+    wallet.eligible = eligible
     db.commit()
     return True
 

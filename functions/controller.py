@@ -401,3 +401,6 @@ class Controller:
             else:
                 return False
         return True
+
+    async def check_airdrop(self):
+        return await self.perle.airdrop_login()
