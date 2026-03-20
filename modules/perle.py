@@ -608,7 +608,7 @@ class Perle(Base):
         socials_map = {s["type"]: s for s in socials}
 
         x_name = socials_map.get("x", {}).get("username", None)
-        discord_name = socials_map.get("discord", {}).get("username", None)
+        discord_name = socials_map.get("discord", {}).get("name", None)
 
         new_row = {
             "id": self.wallet.id,
