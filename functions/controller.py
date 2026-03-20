@@ -404,3 +404,8 @@ class Controller:
 
     async def check_airdrop(self):
         return await self.perle.airdrop_login()
+
+    async def save_wallets_csv_info(self):
+        await self.perle.initializate()
+        await self.update_points_rank()
+        await self.perle.save_to_csv()

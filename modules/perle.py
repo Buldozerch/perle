@@ -1,6 +1,8 @@
 import base64
+import csv
 import hashlib
 import hmac
+import os
 import random
 from time import time
 from typing import Set, Union
@@ -595,3 +597,43 @@ class Perle(Base):
         resp = await self.browser.get(url=url, params=params)
         data = resp.json()
         return data.get("message")
+
+    async def save_to_csv(self, filename="files/accounts.csv"):
+        data = self.account_info
+
+        wallet = data.get("wallet_address", None)
+        leaderboard = self.wallet.rank
+
+        socials = data.get("socials", [])
+        socials_map = {s["type"]: s for s in socials}
+
+        x_name = socials_map.get("x", {}).get("username", None)
+        discord_name = socials_map.get("discord", {}).get("username", None)
+
+        new_row = {
+            "id": self.wallet.id,
+            "wallet": wallet,
+            "leaderboard": leaderboard,
+            "x_name": x_name,
+            "discord_name": discord_name,
+        }
+
+        fieldnames = ["id", "wallet", "leaderboard", "x_name", "discord_name"]
+        rows = {}
+
+        # Читаем существующие данные
+        if os.path.isfile(filename):
+            with open(filename, "r", encoding="utf-8") as f:
+                reader = csv.DictReader(f)
+                for row in reader:
+                    rows[int(row["id"])] = row
+
+        # Перезаписываем/добавляем строку по id
+        rows[self.wallet.id] = new_row
+
+        # Записываем всё обратно, отсортировано по id
+        with open(filename, "w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=fieldnames)
+            writer.writeheader()
+            for key in sorted(rows.keys()):
+                writer.writerow(rows[key])

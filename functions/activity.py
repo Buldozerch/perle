@@ -123,6 +123,11 @@ async def activity(action: int):
             wallets,
             check_airdrop,
         )
+    if action == 4:
+        await execute(
+            wallets,
+            save_csv,
+        )
 
 
 async def start_main_action(wallet: Wallet):
@@ -166,6 +171,21 @@ async def check_airdrop(wallet: Wallet):
             return
 
         await controller.check_airdrop()
+
+    except Exception as e:
+        logger.error(f"Core | Activity | {wallet} | {repr(e)}")
+        raise e
+
+
+async def save_csv(wallet: Wallet):
+    try:
+        await random_sleep_before_start(wallet=wallet)
+
+        controller = await get_controller(wallet=wallet)
+        if not controller:
+            return
+
+        await controller.save_wallets_csv_info()
 
     except Exception as e:
         logger.error(f"Core | Activity | {wallet} | {repr(e)}")
